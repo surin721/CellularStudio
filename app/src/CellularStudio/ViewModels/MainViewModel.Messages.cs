@@ -221,6 +221,15 @@ public sealed partial class MainViewModel
         return c;
     }
 
+    /// <summary>Same message text, allowing one copy to be a truncated ("…" / "@@") version of the other.</summary>
+    private static bool SameText(string a, string b)
+    {
+        static string Core(string s) => s.TrimEnd('@', '…', ' ');
+        var x = Core(a); var y = Core(b);
+        if (x.Length == 0 || y.Length == 0) return x == y;
+        return x.StartsWith(y, StringComparison.Ordinal) || y.StartsWith(x, StringComparison.Ordinal);
+    }
+
     /// <summary>Higher = more complete text (truncated/padded store copies score lower).</summary>
     private static int TextQuality(string body)
     {
@@ -295,7 +304,9 @@ public sealed partial class MainViewModel
     /// </summary>
     private void MaybePollInbox()
     {
-        if (!_smsStarted || !Status.IsRegistered || _syncing) return;
+        // With the SMS router registration messages arrive live; the store is only read at startup
+        // (it can hang for 20 s per read on this modem).
+        if (!_smsStarted || !Status.IsRegistered || _syncing || _sms.HasLiveReceive) return;
         if (DateTimeOffset.Now - _lastPoll < InboxPollInterval) return;
         _ = SyncStoreAsync(notify: false, announceNew: true, quiet: true);
     }
@@ -325,11 +336,15 @@ public sealed partial class MainViewModel
         // Same stored message seen again (bulk listing = truncated, live fetch = full): keep the better text.
         // Store slots are reused by the modem and operators send identical texts (balance replies), so a
         // message is "the same" only if it occupies the same slot with the same network timestamp (±1 min).
+        // Router deliveries have no slot (StoreId 0): a router copy and a store copy of the same message are
+        // matched by sender, time and text. Two router deliveries are always distinct messages.
+        static bool Slotless(uint? id) => id is null or 0;
         var existing = _data.Messages.FirstOrDefault(m => m.Direction == MessageDirection.Incoming &&
             PhoneFormat.Key(m.Address) == PhoneFormat.Key(msg.From) &&
-            (msg.StoreId != 0
+            (!Slotless(msg.StoreId) && !Slotless(m.StoreId)
                 ? m.StoreId == msg.StoreId && Math.Abs((m.Timestamp - msg.Timestamp).TotalMinutes) < 1
-                : m.Body == msg.Body && Math.Abs((m.Timestamp - msg.Timestamp).TotalSeconds) < 30));
+                : Slotless(msg.StoreId) != Slotless(m.StoreId)
+                  && Math.Abs((m.Timestamp - msg.Timestamp).TotalMinutes) < 2 && SameText(m.Body, msg.Body)));
         if (existing is not null)
         {
             if (TextQuality(msg.Body) > TextQuality(existing.Body))

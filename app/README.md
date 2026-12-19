@@ -41,7 +41,7 @@ Bump `<Version>` in `Directory.Build.props` for each release you hand out.
 
 | Page | What it does |
 |---|---|
-| Overview | Carrier (logo or monogram badge), registration, and signal. Credit, data, and validity tiles are filled from the balance USSD reply. Quick actions. |
+| Overview | Carrier (logo or monogram badge), registration, and signal, with a **Connect / Disconnect** button for mobile data (SMS keeps working while data is off). Credit, data, and validity tiles are filled from the operator's balance reply. Quick actions. |
 | Messages | Conversations with chat bubbles and a GSM-7/Unicode segment counter. Enter sends, Shift+Enter adds a new line. Retry failed messages. Service senders (alphanumeric IDs) are read-only. |
 | USSD | Interactive sessions. Numbered menu options become one-click buttons. Quick codes come from the carrier (Hutch: `*344#` balance, `*123#` menu). Has a history list. Esc ends the session. |
 | Device | Modem, SIM, and network details with copy buttons, a capabilities list (voice = no), the startup toggle, and an activity log. |
@@ -55,8 +55,10 @@ Bump `<Version>` in `Directory.Build.props` for each release you hand out.
 - **Balance comes from SMS, not USSD.** *Check balance* sends `BAL` to 344 (free) and reads Hutch's reply, which usually
   arrives within a few seconds. Reload notices from Hutch also update the credit. A balance older than 6 h is refreshed
   automatically at startup.
+- **Incoming SMS** arrive through the Windows SMS router (the same path as the inbox "Operator messages" app), because
+  this modem's message store can hang on every read.
 - **Signal:** only RSSI, signal level and an error-rate class are available. This driver doesn't report RSRP/RSRQ/SINR,
-  cell IDs or neighbouring towers.
+  cell IDs or neighbouring towers, and Windows has no way to choose or lock a particular cell.
 
 ### Carriers, balance method and logo
 Built-in profiles: **Hutch** (verified SMS balance `BAL` → 344), **Dialog** and **SLTMobitel**. The last two have
@@ -90,7 +92,7 @@ $dn = "$env:LOCALAPPDATA\Microsoft\dotnet\dotnet.exe"
 |---|---|
 | `src/Cellular.Core` | Modem status (WinRT + netsh), SMS (`Windows.Devices.Sms`), USSD (`UssdSession`), vendor AT tunnel, balance parser, storage |
 | `src/CellularStudio` | WPF app (MVVM via CommunityToolkit.Mvvm), tray icon (WinForms `NotifyIcon`) |
-| `src/Cellular.Cli` | Diagnostic CLI `cellular status \| caps \| at \| sms-list \| sms-send \| ussd` (`publish\cli\cellular.exe`) |
+| `src/Cellular.Cli` | Diagnostic CLI `cellular status \| caps \| at \| sms-list \| sms-send \| ussd \| data on\|off` (`publish\cli\cellular.exe`) |
 | `tools/` | Icon generator, plus screenshot and UI-automation helpers used during development |
 
 See `../CLAUDE.md` for the hardware findings, including why voice calls and general AT commands are not possible on this setup.

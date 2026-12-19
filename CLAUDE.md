@@ -200,11 +200,30 @@ SMS/USSD app in `app/`. Newest findings are added at the bottom of each section.
   Signing the .NET single-file exe after publish works (verified it still runs). Exe is signed **before** WiX packs it.
 - Switching to a real CA / Azure Trusted Signing cert later: import it and pass `-CertThumbprint`.
 
+### 2026-12-19 — balance replies stopped arriving; data connect/disconnect
+- Symptom: `BAL` → 344 sent fine, inbox "Operator messages" app showed Hutch's reply, the app timed out after 90 s.
+- Cause: the legacy `SmsDevice` message store now **hangs on every read** (bulk listing and `GetMessageAsync(id)`
+  for all 20 slots, `MaxMessages=20`), and the legacy receive event still never fires in WPF → app never saw the reply.
+- Fix: **`SmsMessageRegistration.Register(id, SmsFilterRules(Peek) + SmsFilterRule(Text))`** — the SMS-router path the
+  inbox app uses. Works from the unpackaged desktop process (no manifest capability needed), reply arrives in ~1 s with
+  multipart **already joined** (126 chars, From=`HUTCH`). `SmsMessageType.Binary` rule → ArgumentException (rejected);
+  Text/App/Status accepted. Peek leaves the message for other apps. Implemented in `SmsService.StartRouterRegistration`;
+  store polling is skipped while it is active (startup store read kept, still times out).
+- Router messages have no store slot (StoreId 0) → dedupe against store copies by sender + ±2 min + text prefix; two
+  router deliveries are never merged (Hutch sends identical balance texts).
+- **Data connect/disconnect** via `netsh mbn disconnect interface="Cellular"` / `netsh mbn connect … connmode=name
+  name=<profile>` (profile = the GUID listed by `netsh mbn show profiles`), no admin needed; Windows doesn't auto-reconnect.
+  Registration (and SMS) stays up while data is off. `Cellular.Core/DataConnection.cs`, CLI `cellular data on|off`,
+  Overview carrier card button.
+- Re-checked: neighbour cells still unavailable (`GetCellsInfoAsync` 0x80548212, basestationinfo "not supported"),
+  `netsh mbn show visibleproviders` → 0xc0040002. MBIM/Windows has no cell-lock at all; it would need AT (`+GTCELLLOCK`
+  class commands), which the whitelist blocks → **preferred-cell selection is not possible on this setup.**
+
 ## Open items
 - [x] Recover modem registration (done via SetRegisterMode, no reboot).
 - [x] SMS receive verified. USSD on LTE verified NOT working (drops registration) → blocked by default in app.
 - [ ] Top up credit, then verify MO SMS to the test number (see `CLAUDE.local.md`).
 - [x] Balance via SMS `BAL`→344 implemented and verified end-to-end (tiles + data-package breakdown).
 - [x] MO SMS verified working after top-up (BAL to 344 sends fine).
-- [ ] Find out why the legacy receive event doesn't fire in the WPF process (polling works around it).
+- [x] Legacy receive event doesn't fire in WPF → replaced by the SMS router registration (2026-12-19).
 - [ ] Watch `trace.log` for the unexplained main-window hide.

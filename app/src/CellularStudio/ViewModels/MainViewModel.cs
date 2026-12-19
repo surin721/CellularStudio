@@ -67,8 +67,51 @@ public sealed partial class MainViewModel : ObservableObject
     // ───────────────────────── Modem status ─────────────────────────
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CarrierName), nameof(NetworkLabel), nameof(StatusText), nameof(StatusKind),
-        nameof(SignalBars), nameof(SignalText), nameof(IsRegistered), nameof(IsOffline), nameof(OfflineHint), nameof(UssdBlocked))]
+        nameof(SignalBars), nameof(SignalText), nameof(IsRegistered), nameof(IsOffline), nameof(OfflineHint), nameof(UssdBlocked),
+        nameof(DataConnected), nameof(DataToggleText), nameof(DataToggleIcon), nameof(DataToggleTip))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleDataCommand))]
     private ModemStatus _status = new() { Registration = RegistrationState.Unknown };
+
+    // ───────────────────────── Data connection ─────────────────────────
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DataToggleText))]
+    [NotifyCanExecuteChangedFor(nameof(ToggleDataCommand))]
+    private bool _dataBusy;
+
+    public bool DataConnected => Status.DataConnected;
+    public string DataToggleText => DataBusy ? (DataConnected ? "Disconnecting…" : "Connecting…") : DataConnected ? "Disconnect" : "Connect";
+    public string DataToggleIcon => DataConnected ? "" : "";
+    public string DataToggleTip => DataConnected
+        ? "Stop mobile data. The SIM stays registered, so SMS and balance checks keep working."
+        : "Start mobile data on " + Brand.Name;
+
+    private bool CanToggleData() => !DataBusy && Status.IsRegistered;
+
+    [RelayCommand(CanExecute = nameof(CanToggleData))]
+    private async Task ToggleData()
+    {
+        bool disconnect = DataConnected;
+        DataBusy = true;
+        Log("Network", disconnect ? "Data disconnect requested" : "Data connect requested");
+        try
+        {
+            if (disconnect) await Task.Run(() => DataConnection.DisconnectAsync());
+            else await Task.Run(() => DataConnection.ConnectAsync());
+            Log("Network", disconnect ? "Mobile data disconnected" : "Mobile data connected");
+            ShowToast(ToastKind.Success, disconnect ? "Mobile data off" : "Mobile data on",
+                disconnect ? "Still registered on " + Brand.Name + " for SMS." : "Connected to " + Brand.Name);
+        }
+        catch (Exception ex)
+        {
+            Log("Error", $"Data {(disconnect ? "disconnect" : "connect")} failed: {ex.Message}");
+            ShowToast(ToastKind.Error, disconnect ? "Couldn't disconnect" : "Couldn't connect", ex.Message);
+        }
+        finally
+        {
+            DataBusy = false;
+            await RefreshStatusAsync();
+        }
+    }
 
     [ObservableProperty] private ModemCapabilities? _capabilities;
     [ObservableProperty] private CarrierBrand _brand = Carriers.Resolve("", "");
@@ -312,6 +355,9 @@ public sealed partial class MainViewModel : ObservableObject
     // ───────────────────────── Toasts & log ─────────────────────────
     public ObservableCollection<Toast> Toasts { get; } = [];
     public ObservableCollection<LogEntry> ActivityLog { get; } = [];
+
+    /// <summary>Releases the SMS router registration on exit.</summary>
+    public void Shutdown() => _sms.Dispose();
 
     public void ShowToast(ToastKind kind, string title, string? message = null)
     {

@@ -142,7 +142,7 @@ public sealed partial class MainViewModel
             while (DateTimeOffset.Now < until && _balanceRequestedAt == requestedAt)
             {
                 await Task.Delay(500);
-                if (DateTimeOffset.Now >= nextPoll && _balanceRequestedAt == requestedAt)
+                if (!_sms.HasLiveReceive && DateTimeOffset.Now >= nextPoll && _balanceRequestedAt == requestedAt)
                 {
                     await SyncStoreAsync(notify: false, announceNew: true, quiet: true);
                     nextPoll = DateTimeOffset.Now.AddSeconds(5);

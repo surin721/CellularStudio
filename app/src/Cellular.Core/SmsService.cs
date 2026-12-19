@@ -8,6 +8,8 @@ public sealed record IncomingSms(string From, string Body, DateTimeOffset Timest
 {
     /// <summary>Store ids of all parts when this is a reassembled multipart message.</summary>
     public IReadOnlyList<uint> PartIds { get; init; } = [];
+    /// <summary>Delivered live by the Windows SMS router (no store slot; text already joined).</summary>
+    public bool ViaRouter { get; init; }
 }
 
 /// <summary>SMS send/receive over the modem's MBIM SMS service (Windows.Devices.Sms).</summary>
@@ -76,14 +78,70 @@ public sealed class SmsService : IDisposable
     /// </remarks>
     public Task<bool> StartListeningAsync() => Task.Run(async () =>
     {
+        bool live = StartRouterRegistration();
         try
         {
             await EnsureDeviceAsync(TimeSpan.FromSeconds(20));
             _legacy!.SmsMessageReceived += OnLegacyReceived;
             return true;
         }
-        catch { return false; }
+        catch { return live; }
     });
+
+    // ───────────── SMS router registration (primary receive path) ─────────────
+
+    private SmsMessageRegistration? _registration;
+    private const string RegistrationPrefix = "CellularStudio";
+
+    /// <summary>True when incoming SMS arrive through the Windows SMS router registration.</summary>
+    public bool HasLiveReceive => _registration is not null;
+
+    /// <summary>
+    /// Registers with the Windows SMS router (the same path the inbox "Operator messages" app uses).
+    /// Verified 2026-12-19: works from an unpackaged desktop process, delivers the operator's reply within
+    /// seconds with multipart messages already joined, while the legacy store reads time out on every slot.
+    /// Peek = observe only; other apps (Operator messages) still get the message.
+    /// </summary>
+    private bool StartRouterRegistration()
+    {
+        try
+        {
+            // registrations can outlive a crashed process; drop ours before creating a new one
+            foreach (var old in SmsMessageRegistration.AllRegistrations.Where(r => r.Id.StartsWith(RegistrationPrefix)).ToList())
+                try { old.Unregister(); } catch { }
+
+            var rules = new SmsFilterRules(SmsFilterActionType.Peek);
+            rules.Rules.Add(new SmsFilterRule(SmsMessageType.Text)); // Binary is rejected by the router
+            _registration = SmsMessageRegistration.Register($"{RegistrationPrefix}-{Environment.ProcessId}", rules);
+            _registration.MessageReceived += OnRouterReceived;
+            Diagnostic?.Invoke("Registered with the Windows SMS router");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Diagnostic?.Invoke($"SMS router registration failed: 0x{ex.HResult:X8} {ex.Message}");
+            _registration = null;
+            return false;
+        }
+    }
+
+    private void OnRouterReceived(SmsMessageRegistration sender, SmsMessageReceivedTriggerDetails args)
+    {
+        try
+        {
+            if (args.MessageType == SmsMessageType.Text && args.TextMessage is { } t)
+            {
+                var ts = t.Timestamp == default ? DateTimeOffset.Now : t.Timestamp;
+                Diagnostic?.Invoke($"Router: message from {t.From} ({t.Body?.Length ?? 0} chars)");
+                MessageReceived?.Invoke(this, new IncomingSms(t.From ?? "", t.Body ?? "", ts, 0) { ViaRouter = true });
+            }
+        }
+        catch (Exception ex) { Diagnostic?.Invoke($"Router receive error: 0x{ex.HResult:X8} {ex.Message}"); }
+        finally
+        {
+            try { args.Accept(); } catch { }
+        }
+    }
 
     private async Task EnsureDeviceAsync(TimeSpan limit)
     {
@@ -214,6 +272,7 @@ public sealed class SmsService : IDisposable
 
     public void Dispose()
     {
+        if (_registration is not null) { try { _registration.Unregister(); } catch { } _registration = null; }
         if (_legacy is not null) { try { _legacy.SmsMessageReceived -= OnLegacyReceived; } catch { } }
     }
 #pragma warning restore CS0618

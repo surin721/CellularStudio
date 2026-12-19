@@ -45,6 +45,16 @@
                                     Command="{Binding RefreshCommand}"/>
                         </StackPanel>
                         <TextBlock Text="{Binding SignalText}" Style="{StaticResource Caption}" HorizontalAlignment="Right" Margin="0,6,44,0"/>
+                        <Button Style="{StaticResource SecondaryButton}" HorizontalAlignment="Right" Margin="0,12,0,0"
+                                Command="{Binding ToggleDataCommand}" ToolTip="{Binding DataToggleTip}" ToolTipService.ShowOnDisabled="True">
+                            <StackPanel Orientation="Horizontal">
+                                <ContentControl Style="{StaticResource Spinner}" Width="14" Height="14" Margin="0,0,8,0"
+                                                Visibility="{Binding DataBusy, Converter={StaticResource Vis}}"/>
+                                <TextBlock Style="{StaticResource Icon}" Text="{Binding DataToggleIcon}" FontSize="13" Margin="0,0,8,0"
+                                           Visibility="{Binding DataBusy, Converter={StaticResource InvVis}}"/>
+                                <TextBlock Text="{Binding DataToggleText}"/>
+                            </StackPanel>
+                        </Button>
                     </StackPanel>
                 </Grid>
             </Border>

@@ -76,6 +76,11 @@ switch (args[0].ToLowerInvariant())
         return 2;
     }
 
+    case "data" when args.Length >= 2:
+        if (args[1] == "off") await DataConnection.DisconnectAsync(); else await DataConnection.ConnectAsync();
+        Console.WriteLine($"data {(args[1] == "off" ? "disconnected" : "connected")}");
+        return 0;
+
     case "caps":
         var c = await ModemCapabilities.ReadAsync();
         Console.WriteLine(c);
