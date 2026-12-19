@@ -301,6 +301,9 @@ public sealed partial class MainViewModel : ObservableObject
             new("Network", Or(s.ProviderName)),
             new("MCC / MNC", s.ProviderId.Length >= 5 ? $"{s.ProviderId[..3]} / {s.ProviderId[3..]}" : "—"),
             new("Technology", Or(s.NetworkType)),
+            new("Band", s.IsRegistered ? "Not reported by this modem's driver" : "—"),
+            new("APN", s.Apn.Length == 0 ? "—"
+                : s.Apn + (s.ApnIpType.Length > 0 ? $" · {s.ApnIpType}" : "") + (s.ApnFromConnection ? "" : " · LTE attach"), s.Apn.Length > 0, s.Apn),
             new("RSSI", s.RssiDbm is int d ? $"{d} dBm · {SignalQuality(d)}" : "—"),
             new("Signal level", s.IsRegistered ? $"{s.SignalPercent}% · {s.SignalBars}/5 bars" : "—"),
             new("Error rate", s.ErrorRate is int er and <= 7 ? $"Class {er} of 7 ({(er <= 1 ? "good" : er <= 4 ? "fair" : "poor")})" : "—"),

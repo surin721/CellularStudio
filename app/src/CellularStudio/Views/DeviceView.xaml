@@ -20,7 +20,7 @@
                 <Button x:Name="copy" Grid.Column="2" Style="{StaticResource IconButton}" Width="28" Height="28" FontSize="12"
                         Content="&#xE8C8;" ToolTip="Copy" Visibility="Collapsed"
                         Command="{Binding DataContext.CopyCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding Value}"/>
+                        CommandParameter="{Binding CopyText}"/>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding Copyable}" Value="True">

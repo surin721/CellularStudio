@@ -29,6 +29,12 @@ public sealed record ModemStatus
     /// <summary>MBIM error-rate class 0–7 (99 = unknown); from `netsh mbn show signal`.</summary>
     public int? ErrorRate { get; init; }
     public bool DataConnected { get; init; }
+    /// <summary>APN of the active data connection, else the LTE attach APN ("" if unknown).</summary>
+    public string Apn { get; init; } = "";
+    /// <summary>"IPv4", "IPv6" or "IPv4v6" from the LTE attach info ("" if unknown).</summary>
+    public string ApnIpType { get; init; } = "";
+    /// <summary>True when <see cref="Apn"/> comes from the active data connection (not just the LTE attach).</summary>
+    public bool ApnFromConnection { get; init; }
     public uint RegistrationError { get; init; }
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.Now;
 
@@ -86,6 +92,9 @@ public static class ModemStatusReader
         string phone = "";
         try { phone = dev.TelephoneNumbers.FirstOrDefault() ?? ""; } catch { }
 
+        var isRegistered = reg is RegistrationState.Home or RegistrationState.Roaming;
+        var apn = isRegistered ? await ReadApnAsync(connected && netsh.Connected, ct) : new ApnInfo("", "", false);
+
         return new ModemStatus
         {
             ModemPresent = true,
@@ -107,8 +116,49 @@ public static class ModemStatusReader
             SignalBars = Math.Clamp(bars, 0, 5),
             ErrorRate = reg is RegistrationState.Home or RegistrationState.Roaming ? await ReadErrorRateAsync(ct) : null,
             DataConnected = connected && netsh.Connected,
+            Apn = apn.Apn,
+            ApnIpType = apn.IpType,
+            ApnFromConnection = apn.FromConnection,
             RegistrationError = net.RegistrationNetworkError,
         };
+    }
+
+    private sealed record ApnInfo(string Apn, string IpType, bool FromConnection);
+
+    private static ApnInfo? _apnCache;
+    private static DateTime _apnCacheAt;
+    private static bool _apnCacheConnected;
+
+    /// <summary>
+    /// APN from `netsh mbn show connection` (active data session) or `show netlteattachinfo` (LTE attach).
+    /// Cached for a minute, and re-read whenever the data connection comes up or goes down.
+    /// </summary>
+    private static async Task<ApnInfo> ReadApnAsync(bool dataConnected, CancellationToken ct)
+    {
+        if (_apnCache is not null && _apnCacheConnected == dataConnected && DateTime.UtcNow - _apnCacheAt < TimeSpan.FromMinutes(1))
+            return _apnCache;
+        string connApn = "", attachApn = "", ipType = "";
+        try
+        {
+            if (dataConnected)
+            {
+                var conn = await RunAsync("netsh", "mbn show connection interface=*", ct);
+                connApn = Regex.Match(conn, @"Access Point Name\s*:\s*(.+?)\s*$", RegexOptions.Multiline).Groups[1].Value;
+            }
+            var attach = await RunAsync("netsh", "mbn show netlteattachinfo interface=*", ct);
+            attachApn = Regex.Match(attach, @"attach APN\s*:\s*(.+?)\s*$", RegexOptions.Multiline).Groups[1].Value;
+            // MBIM_CONTEXT_IP_TYPE: 1 IPv4, 2 IPv6, 3 IPv4v6, 4 IPv4 and IPv6
+            ipType = Regex.Match(attach, @"attach IP type\s*:\s*(\d+)").Groups[1].Value switch
+            {
+                "1" => "IPv4", "2" => "IPv6", "3" => "IPv4v6", "4" => "IPv4 + IPv6", _ => "",
+            };
+        }
+        catch { /* leave unknown */ }
+        var info = connApn.Length > 0 ? new ApnInfo(connApn, ipType, true) : new ApnInfo(attachApn, ipType, false);
+        _apnCache = info;
+        _apnCacheAt = DateTime.UtcNow;
+        _apnCacheConnected = dataConnected;
+        return info;
     }
 
     private static string Safe(Func<string> f) { try { return f() ?? ""; } catch { return ""; } }

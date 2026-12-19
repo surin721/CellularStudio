@@ -221,6 +221,15 @@ SMS/USSD app in `app/`. Newest findings are added at the bottom of each section.
   `netsh mbn show visibleproviders` → 0xc0040002. MBIM/Windows has no cell-lock at all; it would need AT (`+GTCELLLOCK`
   class commands), which the whitelist blocks → **preferred-cell selection is not possible on this setup.**
 
+### 2026-12-19 — bands / home-broadband SIMs; Device page Band + APN rows
+- Band can't be read: `AT+GTACT?`, `+XBANDSEL?`, `+GTCAINFO?`, `+GTCFG?` → Error (whitelist); no Windows band API.
+  Carrier config is auto-selected by SIM (`GTASELCAR: 1`, `GTLOCKCAR: 0,65535`, cust pack `001.033`).
+  Third-party listings give L850-GL LTE TDD B38/39/40/41 (official datasheet PDF no longer online) → home-broadband
+  SIMs should work band-wise; router-locked SIMs and APN are the likelier blockers.
+- Device → Network: **Band** row ("Not reported by this modem's driver") and **APN** row: active connection APN
+  (`netsh mbn show connection`) or LTE attach APN + IP type (`show netlteattachinfo`, type 3 = IPv4v6), cached 1 min /
+  re-read on data up/down. `DetailRow.CopyValue` lets the copy button copy just the APN.
+
 ## Open items
 - [x] Recover modem registration (done via SetRegisterMode, no reboot).
 - [x] SMS receive verified. USSD on LTE verified NOT working (drops registration) → blocked by default in app.

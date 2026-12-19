@@ -104,7 +104,11 @@ public sealed record DataPackageRow(string Name, string Amount, string ExpiryDat
     public double BarShare => Math.Max(0.02, Share);
 }
 
-public sealed record DetailRow(string Label, string Value, bool Copyable = false);
+public sealed record DetailRow(string Label, string Value, bool Copyable = false, string? CopyValue = null)
+{
+    /// <summary>What the copy button puts on the clipboard (defaults to the displayed value).</summary>
+    public string CopyText => CopyValue ?? Value;
+}
 
 public sealed record CapabilityRow(string Name, bool Supported, string Detail);
 
