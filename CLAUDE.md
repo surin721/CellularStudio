@@ -178,6 +178,8 @@ SMS/USSD app in `app/`. Newest findings are added at the bottom of each section.
 ### GitHub (2026-11-21)
 - Public repo **https://github.com/surin721/CellularStudio** (branch `main`), release **v1.0.0** with
   `CellularStudio-1.0.0-x64.msi` (SHA-256 `3B65242274E8331A26F4443781F2CA7F121B1F9A2F2A79AB4CE92BA89F684B6B`).
+- Release **v1.2.0** (2026-12-19, includes the unreleased 1.1.0 changes): `CellularStudio-1.2.0-x64.msi`
+  SHA-256 `F19DD1B5D829B3971B4C1CE473472BA46CBAE20EF3486C8CA228149FD1EF8E2A`.
 - gh CLI (per-user winget install): `%LOCALAPPDATA%\Microsoft\WinGet\Packages\GitHub.cli_Microsoft.Winget.Source_8wekyb3d8bbwe\bin\gh.exe`;
   `gh auth setup-git` done. Repo-local commit email = GitHub noreply (global git email is a work address — keep it out).
 - **Public repo rule:** device/SIM identifiers and the user's phone number live only in `CLAUDE.local.md` (git-ignored).
